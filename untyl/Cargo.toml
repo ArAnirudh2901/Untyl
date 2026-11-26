@@ -1,5 +1,5 @@
 [package]
-name = "tlh-core"
+name = "untyl"
 version = "0.2.0"
 edition = "2021"
 description = "TLH-2 time-lock capsules: MXR-512 chains AND RSW, HKDF combiner, XChaCha20-Poly1305 payload"
@@ -10,8 +10,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "tlh"
-path = "src/bin/tlh.rs"
+name = "untyl"
+path = "src/bin/untyl.rs"
 
 [dependencies]
 sha2 = "0.10"

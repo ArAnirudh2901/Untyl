@@ -1,6 +1,6 @@
 // Runs the Rust self-test suite (WebAssembly), benchmarks, and the WebGPU lock tests in the browser.
 // Results go to window.RESULTS; the page title becomes DONE or ERROR.
-import init, * as tlh from '../pkg/tlh_core.js';
+import init, * as tlh from '../pkg/untyl.js';
 import { gpuInit, gpuRunChains } from './gpu.js';
 
 const out = document.getElementById('out');
@@ -61,7 +61,7 @@ async function xplat() {
   const res = {};
   // native -> browser: production rules, 64 MiB Argon2id password
   const meta = await (await fetch('../xplat/native.json')).json();
-  const capN = new Uint8Array(await (await fetch('../xplat/native.tlh')).arrayBuffer());
+  const capN = new Uint8Array(await (await fetch('../xplat/native.untyl')).arrayBuffer());
   const t0 = performance.now();
   const s = new tlh.JsSolver(capN, false);
   while (!s.work_c(1 << 22)) await tick();
@@ -85,9 +85,10 @@ async function xplat() {
 (async () => {
   try {
     await init();
+    if (new URLSearchParams(location.search).has('bench')) { R.bench = JSON.parse(tlh.bench(2.0)); R.status = 'done'; await fetch('/results', { method: 'POST', body: JSON.stringify(R) }); document.title = 'DONE'; return; }
     try { R.xplat = await xplat(); } catch (e) { log('FAIL xplat: ' + e); R.xplat = { error: String(e) }; }
     if (new URLSearchParams(location.search).has('xplat')) { R.status = 'done'; document.title = 'DONE'; await fetch('/results', { method: 'POST', body: JSON.stringify(R) }); return; }
-    log(`tlh-core ${tlh.version()} (WebAssembly) — ${navigator.userAgent}`);
+    log(`untyl ${tlh.version()} (WebAssembly) — ${navigator.userAgent}`);
     for (const name of JSON.parse(tlh.test_names())) {
       await tick();
       const r = JSON.parse(tlh.run_test(name, quick));

@@ -8,7 +8,7 @@
 //!  - resource bombs in the header; planner fuzzing; lying calibration notes
 //!  - Unicode passwords; key commitment; streaming equivalence; parallel solving
 //!  - real files of many formats and folder shapes; hostile archives; CPU core/thermal effects
-//! Run: `tlh brutal [filter] [--quick] [--corpus DIR]`.
+//! Run: `untyl brutal [filter] [--quick] [--corpus DIR]`.
 use crate::archive::{self, Limits};
 use crate::bign::*;
 use crate::calib::*;
@@ -560,11 +560,11 @@ fn t_mont_edges(_: &Ctx) -> T {
             for x in &xs {
                 for t in [1u64, 2, 3, 17] {
                     let mut m = Mont::new(to_limbs(n, nl)).ok_or("even modulus")?;
-                    m.x = to_limbs(x, nl);
+                    m.set_x(&to_limbs(x, nl));
                     m.sqr(t);
                     let e = &one << t;
                     let want = x.modpow(&e, n) * rinv.modpow(&(&e - 1u32), n) % n;
-                    ensure!(from_limbs(&m.x) == want, "{bits}-bit edge modulus, t = {t}: Montgomery result differs");
+                    ensure!(from_limbs(&m.get_x()) == want, "{bits}-bit edge modulus, t = {t}: Montgomery result differs");
                     cases += 1;
                 }
             }
@@ -890,7 +890,7 @@ fn manifest(root: &Path) -> std::io::Result<Manifest> {
     Ok(m)
 }
 fn roundtrip(item: &Path, work: &Path, pw: Option<&str>) -> std::result::Result<(u64, u64, usize, f64, f64), String> {
-    let cap = work.join("c.tlh");
+    let cap = work.join("c.untyl");
     let out = work.join("out");
     let t0 = now_ms();
     let lr = files::lock_path(item, &cap, tiny(), topts(1 << 20), pw).map_err(|e| format!("{}: lock: {e}", item.display()))?;
@@ -1037,7 +1037,7 @@ fn t_hostile_archives(c: &Ctx) -> T {
     for (i, (name, tarb)) in cases.iter().enumerate() {
         let dir = base.join(format!("case{i}"));
         ok(fs::create_dir_all(&dir))?;
-        let capf = dir.join("c.tlh");
+        let capf = dir.join("c.untyl");
         let lk = ok(lock(tiny(), tarb, None, topts(1024)))?;
         ok(fs::write(&capf, &lk.capsule))?;
         let r = files::open_path(&capf, &dir.join("out"), None, true, &Limits::default());
@@ -1046,7 +1046,7 @@ fn t_hostile_archives(c: &Ctx) -> T {
             Err(e) => results.push(format!("{:?}", e.code)),
         }
         let left: Vec<String> = ok(fs::read_dir(&dir))?.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned())).collect();
-        ensure!(left == ["c.tlh"], "'{name}': left files behind: {left:?}");
+        ensure!(left == ["c.untyl"], "'{name}': left files behind: {left:?}");
     }
     ensure!(!abs.exists(), "a file was written through an absolute path");
     let mut evil = vec![];
@@ -1063,16 +1063,16 @@ fn t_hostile_archives(c: &Ctx) -> T {
     let lk = ok(lock(tiny(), &[v, vec![0u8; 1024]].concat(), None, topts(1024)))?;
     let dir = base.join("suid");
     ok(fs::create_dir_all(&dir))?;
-    ok(fs::write(dir.join("c.tlh"), &lk.capsule))?;
-    ok(files::open_path(&dir.join("c.tlh"), &dir.join("out"), None, true, &Limits::default()))?;
+    ok(fs::write(dir.join("c.untyl"), &lk.capsule))?;
+    ok(files::open_path(&dir.join("c.untyl"), &dir.join("out"), None, true, &Limits::default()))?;
     let mode = ok(fs::metadata(dir.join("out/suid")))?.permissions().mode() & 0o7777;
     ensure!(mode == 0o755, "setuid/setgid not stripped (mode {mode:o})");
     // On Unix a backslash is an ordinary character: "a\\..\\..\\x" must become one file inside the target.
     let lk = ok(lock(tiny(), &end(f("a\\..\\..\\x.txt")), None, topts(1024)))?;
     let dir = base.join("backslash");
     ok(fs::create_dir_all(&dir))?;
-    ok(fs::write(dir.join("c.tlh"), &lk.capsule))?;
-    ok(files::open_path(&dir.join("c.tlh"), &dir.join("out"), None, true, &Limits::default()))?;
+    ok(fs::write(dir.join("c.untyl"), &lk.capsule))?;
+    ok(files::open_path(&dir.join("c.untyl"), &dir.join("out"), None, true, &Limits::default()))?;
     let inside: Vec<String> = ok(fs::read_dir(dir.join("out")))?.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned())).collect();
     ensure!(inside == ["a\\..\\..\\x.txt"], "backslash name not kept as one literal file: {inside:?}");
     // entry and size limits
@@ -1119,7 +1119,7 @@ fn t_lock_open_consistency(c: &Ctx) -> T {
     }
     ok(fs::create_dir_all(&p))?;
     ok(fs::write(p.join("f"), b"x"))?;
-    let out = base.join("deep.tlh");
+    let out = base.join("deep.untyl");
     match files::lock_path(&deep, &out, tiny(), topts(1024), None) {
         Ok(_) => return Err("a 300-level tree was locked even though it could not be opened again".into()),
         Err(e) => ensure!(e.code == Code::Param && !out.exists(), "deep tree: unexpected {e}"),
@@ -1127,7 +1127,7 @@ fn t_lock_open_consistency(c: &Ctx) -> T {
     // A top-level symbolic link is followed, not stored as an empty capsule.
     let link = base.join("link-to-src");
     ok(std::os::unix::fs::symlink(&src, &link))?;
-    let lr = ok(files::lock_path(&link, &base.join("link.tlh"), tiny(), topts(1024), None))?;
+    let lr = ok(files::lock_path(&link, &base.join("link.untyl"), tiny(), topts(1024), None))?;
     ensure!(lr.pack.files == 8, "locking a link stored {} files instead of 8", lr.pack.files);
     Ok("backslashes, fake escapes, trailing dots and spaces, Windows device names, :?* names, 254-byte names and 250-level paths lock and open byte-exact; a 300-level tree is refused at lock time; a top-level link is followed".into())
 }
@@ -1152,7 +1152,7 @@ fn t_tamper_files(c: &Ctx) -> T {
     ok(fs::create_dir_all(src.join("sub")))?;
     ok(fs::write(src.join("a.bin"), rand_vec(300_000)))?;
     ok(fs::write(src.join("sub/b.txt"), b"hello"))?;
-    let capf = c.tmp.join("tamper.tlh");
+    let capf = c.tmp.join("tamper.untyl");
     let _ = fs::remove_file(&capf);
     ok(files::lock_path(&src, &capf, tiny(), topts(4096), None))?;
     let orig = ok(fs::read(&capf))?;
@@ -1166,13 +1166,13 @@ fn t_tamper_files(c: &Ctx) -> T {
         let dir = c.tmp.join(format!("tamper-{i}"));
         let _ = fs::remove_dir_all(&dir);
         ok(fs::create_dir_all(&dir))?;
-        ok(fs::write(dir.join("c.tlh"), &m))?;
-        match files::open_path(&dir.join("c.tlh"), &dir.join("out"), None, true, &Limits::default()) {
+        ok(fs::write(dir.join("c.untyl"), &m))?;
+        match files::open_path(&dir.join("c.untyl"), &dir.join("out"), None, true, &Limits::default()) {
             Ok(_) => return Err(format!("a '{kind}' mutation of a folder capsule was extracted")),
             Err(e) => *codes.entry(format!("{:?}", e.code)).or_insert(0) += 1,
         }
         let left: Vec<String> = ok(fs::read_dir(&dir))?.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned())).collect();
-        ensure!(left == ["c.tlh"], "a '{kind}' mutation left partial output: {left:?}");
+        ensure!(left == ["c.untyl"], "a '{kind}' mutation left partial output: {left:?}");
         let _ = fs::remove_dir_all(&dir);
     }
     Ok(format!("{n} random mutations of a folder capsule on disk: none extracted, no partial output left: {codes:?}"))

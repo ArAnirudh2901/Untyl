@@ -2,10 +2,10 @@
 #![no_main]
 use libfuzzer_sys::fuzz_target;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tlh_core::archive::{unpack, Limits};
+use untyl::archive::{unpack, Limits};
 static N: AtomicU64 = AtomicU64::new(0);
 fuzz_target!(|data: &[u8]| {
-    let base = std::env::temp_dir().join(format!("tlh-fuzz-unpack-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("untyl-fuzz-unpack-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&base);
     let dest = base.join(format!("o{}", N.fetch_add(1, Ordering::Relaxed)));
     let lim = Limits { max_entries: 500, max_bytes: 1 << 22, ..Default::default() };

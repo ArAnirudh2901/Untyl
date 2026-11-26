@@ -1,4 +1,4 @@
-//! Self-test suite. The same tests run natively (`tlh selftest`) and in the browser (WebAssembly).
+//! Self-test suite. The same tests run natively (`untyl selftest`) and in the browser (WebAssembly).
 use crate::bign::*;
 use crate::calib::*;
 use crate::capsule::*;
@@ -83,9 +83,9 @@ fn t_kat(_: &Ctx) -> T {
     let big = |key: &str| BigUint::parse_bytes(k["mont"][key].as_str().unwrap_or("").as_bytes(), 16).unwrap_or_default();
     let (n, x, out) = (big("N"), big("x"), big("out"));
     let mut m = Mont::new(to_limbs(&n, 64)).ok_or("bad KAT modulus")?;
-    m.x = to_limbs(&x, 64);
+    m.set_x(&to_limbs(&x, 64));
     m.sqr(k["mont"]["t"].as_u64().unwrap_or(0));
-    ensure!(from_limbs(&m.x) == out, "Montgomery squaring differs from the C kernel");
+    ensure!(from_limbs(&m.get_x()) == out, "Montgomery squaring differs from the C kernel");
     Ok("MXR-512 (1,000,000 steps), tags, counter carry and 2048-bit Montgomery match the C kernel".into())
 }
 
@@ -174,11 +174,11 @@ fn t_mont(_: &Ctx) -> T {
             let r = BigUint::one() << bits;
             let rinv = (&r % &n).modinv(&n).ok_or("no inverse")?;
             let mut m = Mont::new(to_limbs(&n, nl)).ok_or("even modulus")?;
-            m.x = to_limbs(&x, nl);
+            m.set_x(&to_limbs(&x, nl));
             m.sqr(t);
             let e = BigUint::one() << t;
             let want = x.modpow(&e, &n) * rinv.modpow(&(&e - 1u32), &n) % &n;
-            ensure!(from_limbs(&m.x) == want, "{bits}-bit, t = {t}: Montgomery differs from num-bigint");
+            ensure!(from_limbs(&m.get_x()) == want, "{bits}-bit, t = {t}: Montgomery differs from num-bigint");
         }
     }
     Ok("2048/3072/4096-bit Montgomery squaring matches num-bigint for t = 0, 1, 2, 7, 300".into())

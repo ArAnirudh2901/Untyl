@@ -1,19 +1,19 @@
 # TLH-2 testing — how we try to break it (2026-11-26)
 
-Code: `~/timelock/tlh` (Rust). Every result below is from Apple M2 hardware, running natively and in Google Chrome 158.
+Code: `~/timelock/untyl` (Rust). Every result below is from Apple M2 hardware, running natively and in Google Chrome 158.
 
 ## 1. How to run
 
 | Layer | Command | What it is |
 |---|---|---|
-| Self-tests | `tlh selftest` (native); `/web/index.html` in Chrome | 23 correctness tests. The same code runs natively and as WebAssembly |
-| Attack suite | `tlh brutal --corpus DIR` | 23 tests designed to make TLH-2 fail |
+| Self-tests | `untyl selftest` (native); `/web/index.html` in Chrome | 23 correctness tests. The same code runs natively and as WebAssembly |
+| Attack suite | `untyl brutal --corpus DIR` | 23 tests designed to make TLH-2 fail |
 | System tests | `tests/systest.sh WORK CORPUS` | 29 checks with real disk images, `kill -9` crashes, full disks, exFAT, case-sensitive volumes, concurrent opens and damaged transfers |
-| Fuzzing | `cargo +nightly fuzz run <target>` (targets: `parse`, `header`, `resume`, `unpack`, `plan`) | Coverage-guided libFuzzer with AddressSanitizer. Seeds come from `tlh mkseeds fuzz/seeds` |
-| Cross-platform | `tlh mkxplat xplat`, open `/web/index.html?xplat` in Chrome, then `tlh xcheck results.json` | A native capsule opens in Chrome, and a Chrome capsule opens natively |
-| Overflow check | `cargo build && target/debug/tlh selftest && target/debug/tlh brutal --quick` | Debug build, where any integer overflow panics |
+| Fuzzing | `cargo +nightly fuzz run <target>` (targets: `parse`, `header`, `resume`, `unpack`, `plan`) | Coverage-guided libFuzzer with AddressSanitizer. Seeds come from `untyl mkseeds fuzz/seeds` |
+| Cross-platform | `untyl mkxplat xplat`, open `/web/index.html?xplat` in Chrome, then `untyl xcheck results.json` | A native capsule opens in Chrome, and a Chrome capsule opens natively |
+| Overflow check | `cargo build && target/debug/untyl selftest && target/debug/untyl brutal --quick` | Debug build, where any integer overflow panics |
 
-Browser tests need no extension. The page posts its results to the local test server (`core/serve.py`, bound to 127.0.0.1), which writes them to `tlh/results.json`.
+Browser tests need no extension. The page posts its results to the local test server (`core/serve.py`, bound to 127.0.0.1), which writes them to `untyl/results.json`.
 
 ## 2. Final results
 
@@ -112,7 +112,72 @@ Mistakes in our own tests, fixed and noted so they are not mistaken for passes:
 
 - **No shortcut proof.** Statistical tests show no weakness, but they cannot prove there is no shortcut. External cryptanalysis of MXR-512 is still a release gate.
 - **Changing files.** A file rewritten in place, at the same size, while it is being locked cannot be detected; a size change is detected.
-- **Leftover partials.** A crash leaves a `*.tlh-partial-*` file or folder next to the target. It is never mistaken for a result, and it is not auto-deleted.
+- **Leftover partials.** A crash leaves a `*.untyl-partial-*` file or folder next to the target. It is never mistaken for a result, and it is not auto-deleted.
 - **Not preserved:** extended attributes, ACLs, resource forks and file flags. Symbolic links inside folders are skipped and reported. Sparse files are stored at full size (no compression).
 - **Untested platforms:** Windows extraction rules are implemented (reserved names, backslash) but untested. Big-endian hosts are untested.
 - **Single machine.** Every measurement is from one Apple M2. Other devices still need the calibration page.
+
+## 5. Cross-platform: same results on every OS, CPU and browser
+
+**Goal:** a capsule made anywhere opens anywhere, with byte-identical results.
+
+**What cannot be equal everywhere: the waiting time.** A faster chip finishes the puzzle sooner. The planner sizes capsules for the slowest expected receiver. Only the TimeKey chip gives every device the same calendar date.
+
+**Compile matrix (12 targets, all clean):**
+
+- macOS on x86-64; iOS;
+- Windows on x64 and ARM64;
+- Linux on x86-64 and 32-bit x86;
+- big-endian Linux on IBM s390x and PowerPC64;
+- Linux on RISC-V;
+- Android on 64-bit and 32-bit ARM;
+- WebAssembly.
+
+### Where the suites were run
+
+| Platform | How | Result |
+|---|---|---|
+| macOS, Apple M2 (ARM64) | native | 23/23 self-tests, 23/23 attack tests (with the 10,083-file corpus), 29/29 system tests |
+| macOS, Intel x86-64 | Rosetta 2 | 23/23 self-tests, 23/23 attack tests (with the corpus) |
+| Linux x86-64, 32-bit x86, ARM64, 32-bit ARMv7, big-endian s390x, RISC-V | Linux VM (colima) + qemu emulation | 37/37 each: self-tests plus the crypto, arithmetic, payload, password, hostile-archive, consistency, corruption and chaos attack tests |
+| Chrome 158 (V8), Safari 27.2 (JavaScriptCore), Firefox 161 (SpiderMonkey) | WebAssembly + WebGPU | 23/23 each; WebGPU chains equal WebAssembly; a GPU-locked capsule opens |
+
+### Capsule exchange
+
+Ten capsules, each locked under production rules with a 64 MiB Argon2id password:
+
+- one from each Linux CPU (6);
+- one from each macOS build (2, Apple Silicon and Intel);
+- one from Safari and one from Firefox.
+
+**Every native platform opened all ten, byte-identical**, including the big-endian and 32-bit ones. Chrome, Safari and Firefox each opened a native capsule, and the native side opened the capsules each browser made.
+
+- **Run it:** `untyl xmake xdir <name>` on each platform, then `untyl xopen xdir` everywhere.
+- **Browser capsules:** `tests/browser_to_xdir.py`.
+- **All six Linux CPUs in one go:** `tests/xarch.sh`.
+
+### Problems this found, all fixed
+
+| Problem | Fix |
+|---|---|
+| Windows would not build: file permissions used a Unix-only API | Portable permission helper; Windows keeps the read-only flag |
+| Firefox ran WebAssembly 3.4× slower (15 vs 52 M steps/s; lane R 44,000 vs 120,000 squarings/s). SpiderMonkey only switches a function to optimized code when it is next called, and the hot loop never returned | Hot loops run in short blocks. Firefox now reaches 53.6 M steps/s and 193,000 squarings/s, the fastest engine tested |
+| Lane R on native ARM was slower than the same code translated from Intel (120,000 vs 219,000 squarings/s) | 64-bit Montgomery limbs on 64-bit CPUs, 32-bit on 32-bit CPUs and WebAssembly. R = 2^bits either way, so results are bit-identical. Apple M2 native: 594,000/s (4.9×) |
+
+### Measured honest speeds (Apple M2, one core)
+
+| Runtime | Lane C (M steps/s) | Lane R, 2048-bit (squarings/s) |
+|---|---|---|
+| Native | 50 | 594,000 |
+| Firefox 161 | 53.6 | 193,000 |
+| Chrome 158 | 50.1 | 118,000 |
+| Safari 27.2 | 52.0 | 117,000 |
+| Intel build under Rosetta | 36 | 308,000 |
+
+Emulated-CPU speeds are not real-hardware speeds and are not used for calibration.
+
+### Not yet covered
+
+- real Windows, Android and iOS hardware (only compiled for);
+- PowerPC64 runs (zig cannot link it; s390x covers big-endian);
+- real phone speeds, which still need the shareable calibration page.

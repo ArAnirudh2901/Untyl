@@ -17,7 +17,7 @@ fn sibling(p: &Path, suffix: &str) -> PathBuf {
 }
 /// A unique temporary name next to `p`, so a crashed run never blocks the next one.
 fn partial(p: &Path) -> PathBuf {
-    sibling(p, &format!(".tlh-partial-{}", hex(&rand_vec(6))))
+    sibling(p, &format!(".untyl-partial-{}", hex(&rand_vec(6))))
 }
 
 pub struct LockReport {
@@ -90,7 +90,7 @@ pub fn open_path(capsule: &Path, outdir: &Path, password: Option<&str>, test: bo
 
 /// Checkpoint file used by `solve_resumable` for a capsule at `capsule`.
 pub fn ckpt_path(capsule: &Path) -> PathBuf {
-    sibling(capsule, ".tlh-ckpt")
+    sibling(capsule, ".untyl-ckpt")
 }
 
 /// Solves both lanes on two threads. With `ckpt`, progress is saved there every `every_s`

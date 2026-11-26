@@ -642,8 +642,8 @@ impl Solver {
         let rr = (BigUint::one() << cap.h.r.bits) % &cap.n;
         let rinv = rr.modinv(&cap.n).ok_or_else(|| error(Code::Param, "N is not usable"))?;
         let mut mont = Mont::new(to_limbs(&cap.n, limbs)).ok_or_else(|| error(Code::Param, "N is even"))?;
-        mont.x = to_limbs(&(&cap.x * &rr % &cap.n), limbs);
-        let good = (0, 0, mont.x.clone());
+        mont.set_x(&to_limbs(&(&cap.x * &rr % &cap.n), limbs));
+        let good = (0, 0, mont.get_x());
         let mut s = Solver {
             cap,
             stats: Stats::default(),
@@ -809,15 +809,15 @@ impl Solver {
     }
 
     fn y_now(&self) -> BigUint {
-        from_limbs(&self.mont.x) * &self.rinv % &self.cap.n
+        from_limbs(&self.mont.get_x()) * &self.rinv % &self.cap.n
     }
 
     fn restart_r(&mut self) {
         let limbs = self.cap.h.r.bits as usize / 32;
         self.j = 0;
         self.rpos = 0;
-        self.mont.x = to_limbs(&(&self.cap.x * &self.rr % &self.cap.n), limbs);
-        self.good = (0, 0, self.mont.x.clone());
+        self.mont.set_x(&to_limbs(&(&self.cap.x * &self.rr % &self.cap.n), limbs));
+        self.good = (0, 0, self.mont.get_x());
         self.good_from_ckpt = false;
         self.faults_here = 0;
     }
@@ -839,7 +839,7 @@ impl Solver {
             let y = self.y_now();
             if ct_eq(&ms_hash(self.j + 1, &y, bytes), &self.cap.h.r.hs[self.j as usize]) {
                 self.j += 1;
-                self.good = (self.j, self.rpos, self.mont.x.clone());
+                self.good = (self.j, self.rpos, self.mont.get_x());
                 self.good_from_ckpt = false;
                 self.mid_from_ckpt = false;
                 self.faults_here = 0;
@@ -853,7 +853,7 @@ impl Solver {
                     self.mid_from_ckpt = false;
                     self.j = self.good.0;
                     self.rpos = self.good.1;
-                    self.mont.x = self.good.2.clone();
+                    self.mont.set_x(&self.good.2.clone());
                 } else if self.good_from_ckpt {
                     self.stats.restarts_r += 1;
                     self.restart_r();
@@ -861,7 +861,7 @@ impl Solver {
                     self.faults_here += 1;
                     self.j = self.good.0;
                     self.rpos = self.good.1;
-                    self.mont.x = self.good.2.clone();
+                    self.mont.set_x(&self.good.2.clone());
                 } else {
                     return fail(Code::Fault, "lane R keeps failing its milestone check: this device may be unreliable, or the capsule is corrupted");
                 }
@@ -883,7 +883,7 @@ impl Solver {
             rpos: self.good.1,
             xm: ByteBuf::from(to_be(&from_limbs(&self.good.2), bytes)),
             rcur: (self.kr.is_none() && self.rpos > self.good.1).then_some(self.rpos),
-            xcur: (self.kr.is_none() && self.rpos > self.good.1).then(|| ByteBuf::from(to_be(&from_limbs(&self.mont.x), bytes))),
+            xcur: (self.kr.is_none() && self.rpos > self.good.1).then(|| ByteBuf::from(to_be(&from_limbs(&self.mont.get_x()), bytes))),
         };
         let mut v = vec![];
         ciborium::into_writer(&c, &mut v).expect("CBOR encode");
@@ -929,8 +929,8 @@ impl Solver {
         }
         self.j = c.j;
         self.rpos = c.rpos;
-        self.mont.x = to_limbs(&xm, bytes / 4);
-        self.good = (c.j, c.rpos, self.mont.x.clone());
+        self.mont.set_x(&to_limbs(&xm, bytes / 4));
+        self.good = (c.j, c.rpos, self.mont.get_x());
         self.good_from_ckpt = true;
         self.mid_from_ckpt = false;
         self.faults_here = 0;
@@ -939,7 +939,7 @@ impl Solver {
             let xc = from_be(xc);
             if c.j < lr.m && rc > c.rpos && rc < ms_pos(lr.t, lr.m, c.j + 1) && xc < self.cap.n {
                 self.rpos = rc;
-                self.mont.x = to_limbs(&xc, bytes / 4);
+                self.mont.set_x(&to_limbs(&xc, bytes / 4));
                 self.mid_from_ckpt = true;
             }
         }
@@ -961,7 +961,7 @@ impl Solver {
     }
     #[doc(hidden)]
     pub fn inject_fault_r(&mut self) {
-        self.mont.x[2] ^= 1 << 5;
+        self.mont.flip_bit(2, 5);
     }
 }
 

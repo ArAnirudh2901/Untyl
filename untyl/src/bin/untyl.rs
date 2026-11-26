@@ -1,15 +1,15 @@
 //! Native command line.
-//!   tlh selftest [filter] [--quick] [--json FILE]
-//!   tlh brutal   [filter] [--quick] [--corpus DIR] [--json FILE]
-//!   tlh bench
-//!   tlh lock  <file-or-folder> <out.tlh> --seconds S [--tier T] [--mode honest|floor] [--receiver NAME] [--password-env VAR]
-//!   tlh open  <in.tlh> <out-folder> [--password-env VAR]
-//!   tlh audit <in.tlh>
-//!   tlh mkseeds <dir>          (seed inputs for the fuzzers)
+//!   untyl selftest [filter] [--quick] [--json FILE]
+//!   untyl brutal   [filter] [--quick] [--corpus DIR] [--json FILE]
+//!   untyl bench
+//!   untyl lock  <file-or-folder> <out.untyl> --seconds S [--tier T] [--mode honest|floor] [--receiver NAME] [--password-env VAR]
+//!   untyl open  <in.untyl> <out-folder> [--password-env VAR]
+//!   untyl audit <in.untyl>
+//!   untyl mkseeds <dir>          (seed inputs for the fuzzers)
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
-use tlh_core::brutal;
-use tlh_core::{archive::Limits, calib, capsule::*, files, header::*, selftest, util::*};
+use untyl::brutal;
+use untyl::{archive::Limits, calib, capsule::*, files, header::*, selftest, util::*};
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1))
@@ -68,7 +68,7 @@ fn main() {
         }
         #[cfg(unix)]
         Some("brutal") => {
-            let tmp = std::env::var("TLH_TMP").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir().join(format!("tlh-brutal-{}", std::process::id())));
+            let tmp = std::env::var("UNTYL_TMP").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir().join(format!("untyl-brutal-{}", std::process::id())));
             let corpus = flag(&args, "--corpus").map(PathBuf::from);
             let res = brutal::run(pos.first().map(String::as_str).unwrap_or(""), quick, corpus, tmp, &mut print_result);
             finish(&res, json)
@@ -145,10 +145,10 @@ fn main() {
             let pw = format!("{name} → ✓ café");
             let plan = Plan { p: 8, k: 1024, win: false, l: vec![200_000; 8], lmin: 0, lmax: 0, tb: 64, t: 20_000, m: 5, bits: 2048, cal: None };
             let lk = lock(plan, &data, Some(&pw), LockOpts::default()).unwrap_or_else(|e| die(e));
-            std::fs::write(dir.join(format!("{name}.tlh")), &lk.capsule).unwrap();
+            std::fs::write(dir.join(format!("{name}.untyl")), &lk.capsule).unwrap();
             let meta = serde_json::json!({ "sha256": hex(&sha256(&[&data])), "password": pw, "platform": platform() });
             std::fs::write(dir.join(format!("{name}.json")), meta.to_string()).unwrap();
-            println!("{} locked {}.tlh", platform(), name);
+            println!("{} locked {}.untyl", platform(), name);
         }
         Some("xopen") => {
             // Opens every capsule in the folder (made on other platforms) and checks the payload.
@@ -182,7 +182,7 @@ fn main() {
             println!("{} browser-made capsule ({} bytes) opened natively, payload {}", if same { "PASS" } else { "FAIL" }, bytes.len(), if same { "identical" } else { "DIFFERENT" });
             std::process::exit(if same { 0 } else { 1 });
         }
-        _ => eprintln!("usage: tlh selftest|brutal|bench|lock|open|audit|mkseeds (see the top of src/bin/tlh.rs)"),
+        _ => eprintln!("usage: untyl selftest|brutal|bench|lock|open|audit|mkseeds (see the top of src/bin/untyl.rs)"),
     }
 }
 
@@ -196,12 +196,12 @@ fn mkseeds(dir: &Path) {
     let plans = [base.clone(), Plan { win: true, lmin: 1024, lmax: 4096, l: vec![], ..base.clone() }, Plan { p: 1, l: vec![50], t: 3, m: 3, ..base.clone() }];
     for (i, p) in plans.iter().enumerate() {
         let lk = lock(p.clone(), &rand_vec(3000), if i == 1 { Some("pw") } else { None }, t.clone()).unwrap();
-        std::fs::write(dir.join(format!("parse/c{i}.tlh")), &lk.capsule).unwrap();
+        std::fs::write(dir.join(format!("parse/c{i}.untyl")), &lk.capsule).unwrap();
         let cap = parse(&lk.capsule, true).unwrap();
         std::fs::write(dir.join(format!("header/h{i}.cbor")), encode(&cap.h)).unwrap();
     }
     let lk = lock(Plan { p: 3, l: vec![5000; 3], t: 2000, m: 4, ..base }, b"fixture", None, t).unwrap();
-    std::fs::write(dir.join("resume-fixture.tlh"), &lk.capsule).unwrap();
+    std::fs::write(dir.join("resume-fixture.untyl"), &lk.capsule).unwrap();
     let mut s = Solver::new(parse(&lk.capsule, true).unwrap()).unwrap();
     for i in 0..6 {
         std::fs::write(dir.join(format!("resume/k{i}.ck")), s.checkpoint()).unwrap();
@@ -212,7 +212,7 @@ fn mkseeds(dir: &Path) {
     std::fs::create_dir_all(src.join("sub")).unwrap();
     std::fs::write(src.join("a.txt"), b"hello").unwrap();
     std::fs::write(src.join("sub/b.bin"), rand_vec(700)).unwrap();
-    let (v, _) = tlh_core::archive::pack(&src, Vec::new()).unwrap();
+    let (v, _) = untyl::archive::pack(&src, Vec::new()).unwrap();
     std::fs::write(dir.join("unpack/tree.tar"), v).unwrap();
     std::fs::write(dir.join("plan/p0.json"), r#"{"seconds": 3600, "tier": "determined", "receiver": "phone-mid-chrome", "sender": "laptop-gpu"}"#).unwrap();
     std::fs::write(dir.join("plan/p1.json"), r#"{"seconds": 86400, "mode": "floor", "window": [80000, 90000], "p": 64}"#).unwrap();

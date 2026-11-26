@@ -48,9 +48,11 @@ fn tr(name: &str, c: f64, r: f64, what: &str) -> Tier {
 /// Honest receivers (our own code).
 pub fn devices() -> Vec<Device> {
     vec![
-        dv("mac-m2-native", 52.4e6, 0.121e6, "measured: Rust native, Apple M2, 2026-11-26"),
-        dv("mac-m2-chrome", 49.6e6, 0.121e6, "measured: WebAssembly in Chrome 158, Apple M2, 2026-11-26"),
-        dv("x86-desktop-fast-native", 89e6, 0.20e6, "estimate: 5.7 GHz, 4 cycles per multiply"),
+        dv("mac-m2-native", 50e6, 0.59e6, "measured: Rust native (64-bit limbs), Apple M2, 2026-11-26"),
+        dv("mac-m2-chrome", 50.1e6, 0.118e6, "measured: WebAssembly in Chrome 158, Apple M2, 2026-11-26"),
+        dv("mac-m2-safari", 52.0e6, 0.117e6, "measured: WebAssembly in Safari 27.2, Apple M2, 2026-11-26"),
+        dv("mac-m2-firefox", 53.6e6, 0.193e6, "measured: WebAssembly in Firefox 161, Apple M2, 2026-11-26"),
+        dv("x86-desktop-fast-native", 89e6, 0.9e6, "estimate: 5.7 GHz, 4 cycles per multiply; 64-bit limbs"),
         dv("phone-flagship-chrome", 40e6, 0.09e6, "estimate: 3.3 GHz big core, WebAssembly"),
         dv("phone-mid-chrome", 28e6, 0.05e6, "estimate: 2.4 GHz core, WebAssembly"),
         dv("phone-low-chrome", 15e6, 0.02e6, "estimate: 2.0 GHz in-order core, WebAssembly"),
@@ -323,7 +325,7 @@ pub fn measure_r(secs: f64, bits: u32) -> f64 {
     let limbs = bits as usize / 32;
     let n = from_be(&rand_vec(bits as usize / 8)) | (BigUint::one() << (bits - 1)) | BigUint::one();
     let mut m = Mont::new(to_limbs(&n, limbs)).unwrap();
-    m.x = to_limbs(&(from_be(&rand_vec(bits as usize / 8)) % &n), limbs);
+    m.set_x(&to_limbs(&(from_be(&rand_vec(bits as usize / 8)) % &n), limbs));
     m.sqr(32);
     let (mut done, mut q) = (0u64, 32u64);
     let t0 = now_ms();

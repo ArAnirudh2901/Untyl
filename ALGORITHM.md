@@ -17,7 +17,7 @@ Other docs that say "TLH-1" mean this algorithm.
 
 **v0.5 (reference implementation):**
 
-- **Code:** TLH-2 is implemented in Rust (`~/timelock/tlh`). The same code runs natively and as WebAssembly, and the WebGPU lock is in `web/gpu.js`.
+- **Code:** TLH-2 is implemented in Rust (`~/timelock/untyl`). The same code runs natively and as WebAssembly, and the WebGPU lock is in `web/gpu.js`.
 - **MXR-512 now rotates both inputs**, for full diffusion in 3 steps.
 - **Tests:** 23 of 23 self-tests pass natively and in Google Chrome 158.
 - **Calibration:** predicted solve times match measured times within 3% (§3.2b).
@@ -32,6 +32,10 @@ Other docs that say "TLH-1" mean this algorithm.
 - **Crash-safe on-disk checkpoints.**
 - **Safe file and folder layer** (tar inside; only plain files and folders extracted).
 - **Receiver-side audit** of the sender's calibration note.
+- **Cross-platform (v0.7):** identical results on every OS, CPU and browser tested (TESTING.md §5). Changes:
+  - 64-bit Montgomery limbs on 64-bit CPUs: lane R native runs at 594,000 squarings/s on Apple M2, 4.9× faster, with bit-identical results;
+  - hot loops split into short blocks, so Firefox reaches full speed (it had been 3.4× slower);
+  - Windows file permissions made portable.
 - **Testing:** 18 real problems were found and fixed. The final state is 23/23 self-tests (native and Chrome), 23/23 attack tests, 29/29 system tests, and about 68 million fuzz inputs with 0 crashes.
 
 ## 0. Audit of existing implementations (code read on 2026-11-26)
@@ -178,12 +182,12 @@ Why this shape:
 
 **Code layout:**
 
-- **Core:** Rust crate `~/timelock/tlh`. One codebase builds the native CLI `tlh` and the WebAssembly package for the PWA (wasm-pack). The WebGPU lock shader is generated in `web/gpu.js` from the same rotation table.
+- **Core:** Rust crate `~/timelock/untyl`. One codebase builds the native CLI `tlh` and the WebAssembly package for the PWA (wasm-pack). The WebGPU lock shader is generated in `web/gpu.js` from the same rotation table.
 - **Crypto:** RustCrypto SHA-256, HKDF, XChaCha20-Poly1305 and Argon2id; num-bigint for lane R setup; our own Montgomery squaring loop.
 - **Header:** canonical CBOR.
 - **The C kernel** in `~/timelock/core` is kept only as a test oracle (known answers).
 - **Run the tests:**
-  - natively: `tlh selftest`;
+  - natively: `untyl selftest`;
   - in a browser: serve the crate with `python3 -I core/serve.py 8765 tlh` and open `/web/index.html`.
 
 **Diffusion fix found by the tests.** In the first ring version, a 1-bit change reached only 220 of 512 bits after 2 steps (minimum 24). Rotating x[l] as well gives 250 after 2 steps and the full 256 after 3, at the same speed.

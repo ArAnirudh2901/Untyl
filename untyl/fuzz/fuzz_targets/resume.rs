@@ -3,11 +3,11 @@
 #![no_main]
 use libfuzzer_sys::fuzz_target;
 use std::sync::OnceLock;
-use tlh_core::capsule::{parse, solve, Capsule, Solver};
+use untyl::capsule::{parse, solve, Capsule, Solver};
 static CAP: OnceLock<(Capsule, [u8; 32])> = OnceLock::new();
 fuzz_target!(|data: &[u8]| {
     let (cap, key) = CAP.get_or_init(|| {
-        let b = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/seeds/resume-fixture.tlh")).expect("run `tlh mkseeds fuzz/seeds` first");
+        let b = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/seeds/resume-fixture.untyl")).expect("run `untyl mkseeds fuzz/seeds` first");
         let cap = parse(&b, true).unwrap();
         let (_, k) = solve(cap.clone(), u64::MAX, u64::MAX).unwrap();
         (cap, k)

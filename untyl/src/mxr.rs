@@ -40,7 +40,19 @@ pub fn step(x: &mut State, ctr: u64) {
 }
 
 /// Runs n steps; step j uses counter pos0 + j (the position inside the segment).
+/// Work is split into short blocks: browser engines that only switch to optimized code at a
+/// function call (Firefox) then reach full speed within milliseconds.
 pub fn run(x: &mut State, pos0: u64, n: u64) {
+    const BLOCK: u64 = 1 << 14;
+    let mut done = 0;
+    while done < n {
+        let k = (n - done).min(BLOCK);
+        run_block(x, pos0.wrapping_add(done), k);
+        done += k;
+    }
+}
+#[inline(never)]
+fn run_block(x: &mut State, pos0: u64, n: u64) {
     let mut s = *x;
     for i in 0..n {
         step(&mut s, pos0.wrapping_add(i));
